@@ -1,0 +1,48 @@
+name: Test
+
+on:
+  push:
+    branches-ignore: [main]
+    paths: [".github/workflows/**", "scripts/**", "src/**", "storage/**", "tests/**", "requirements.txt", "package*.json", "vite.config.js"]
+  pull_request:
+    paths: [".github/workflows/**", "scripts/**", "src/**", "storage/**", "tests/**", "requirements.txt", "package*.json", "vite.config.js"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scripts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            scripts
+            tests
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+      - run: pip install -r requirements.txt
+      - run: python -m unittest discover -s tests/scripts
+
+  page:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          sparse-checkout: |
+            src
+            tests
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run build
+      - run: npm test

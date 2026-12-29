@@ -1,0 +1,29 @@
+{
+  "name": "gitshelf",
+  "version": "1.0.0",
+  "private": true,
+  "description": "File manager for Markdown converted from PDF, EPUB and Word, stored in a private GitHub repository.",
+  "license": "MIT",
+  "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@preact/signals": "^2.8.2",
+    "fflate": "^0.8.2",
+    "preact": "^10.29.0"
+  },
+  "devDependencies": {
+    "@preact/preset-vite": "^2.10.5",
+    "jsdom": "^29.0.1",
+    "vite": "^8.0.2",
+    "vitest": "^4.1.1"
+  }
+}

@@ -1,0 +1,92 @@
+name: Convert
+
+on:
+  push:
+    branches: [main]
+    paths: ["inbox/**"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: write
+
+# One worker at a time. It always drains the whole queue, so a run that GitHub
+# drops from the pending slot loses nothing.
+concurrency:
+  group: convert
+  cancel-in-progress: false
+
+jobs:
+  convert:
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    env:
+      PYTHONUNBUFFERED: "1"
+      PYTHONIOENCODING: utf-8
+    steps:
+      - name: Check out storage
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: storage
+
+      - name: Check out conversion scripts
+        uses: actions/checkout@v4
+        with:
+          repository: ${{ github.repository_owner }}/GitShelf
+          ref: main
+          path: app
+          persist-credentials: false
+          sparse-checkout: |
+            scripts
+            requirements.txt
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: app/requirements.txt
+
+      - run: pip install -q -r app/requirements.txt
+
+      - name: Restore conversion cache
+        uses: actions/cache/restore@v4
+        with:
+          path: cache/markdown
+          key: conversion-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: conversion-
+
+      - name: Convert queued files
+        id: worker
+        run: |
+          git -C storage config user.name "github-actions[bot]"
+          git -C storage config user.email "github-actions[bot]@users.noreply.github.com"
+          python app/scripts/worker.py --storage storage
+        env:
+          MINERU_TOKEN: ${{ secrets.MINERU_TOKEN }}
+          GITSHELF_CACHE_DIR: ${{ github.workspace }}/cache/markdown
+
+      - name: Save conversion cache
+        if: always()
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: cache/markdown
+          key: conversion-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Keep the two newest conversion caches
+        if: always()
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/$GITHUB_REPOSITORY/actions/caches?per_page=100&key=conversion-" \
+            --jq '.actions_caches | sort_by(.created_at) | reverse | .[2:] | .[].id' |
+          while read -r id; do gh api --method DELETE "repos/$GITHUB_REPOSITORY/actions/caches/$id"; done
+
+      - name: Continue with the rest of the queue
+        if: steps.worker.outputs.leftover == 'true'
+        run: gh workflow run convert.yml --ref main -R "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}
